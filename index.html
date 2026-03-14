@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Башенная защита · Tower Defense (один файл)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1e2b3a, #0f1a24);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+        }
+        .game-wrapper {
+            background: #2c3e50;
+            border-radius: 2rem;
+            padding: 1.5rem;
+            box-shadow: 0 20px 30px rgba(0,0,0,0.6);
+            border: 2px solid #5f7a9c;
+        }
+        .game-container {
+            display: flex;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .canvas-area {
+            background: #1e2b3a;
+            border-radius: 1.5rem;
+            padding: 10px;
+            box-shadow: inset 0 0 15px #0b1219;
+        }
+        canvas {
+            display: block;
+            border-radius: 1rem;
+            border: 3px solid #4a617c;
+            background: #1d2b3a;
+            cursor: crosshair;
+            box-shadow: 0 0 0 2px #0d1a24;
+        }
+        .info-panel {
+            width: 240px;
+            background: #1e2e42;
+            border-radius: 1.5rem;
+            padding: 1.2rem 1rem;
+            color: #e3eef8;
+            border: 2px solid #5f7a9c;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .stats {
+            background: #102231;
+            border-radius: 1.2rem;
+            padding: 1rem;
+            border: 1px solid #3f5e7e;
+            box-shadow: inset 0 0 8px black;
+        }
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            font-size: 1.2rem;
+            text-shadow: 2px 2px 0 #0a121b;
+            margin: 0.5rem 0;
+            align-items: center;
+        }
+        .stat-value {
+            background: #0e1c2b;
+            padding: 0.2rem 1rem;
+            border-radius: 2rem;
+            border: 1px solid #5f8bb3;
+            color: #f0d89f;
+            font-size: 1.4rem;
+        }
+        .progress {
+            color: #b4d9ff;
+        }
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.7rem;
+            margin-top: 0.5rem;
+        }
+        .td-btn {
+            background: #2f4d70;
+            border: none;
+            border-radius: 3rem;
+            padding: 0.8rem 1rem;
+            font-weight: bold;
+            font-size: 1.2rem;
+            color: white;
+            text-shadow: 1px 1px 0 #152837;
+            box-shadow: 0 8px 0 #0f2638, 0 6px 10px black;
+            cursor: pointer;
+            transition: 0.07s ease;
+            border: 1px solid #6f93bb;
+            letter-spacing: 1px;
+        }
+        .td-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 2px 0 #0f2638, 0 6px 10px black;
+        }
+        .td-btn:disabled {
+            opacity: 0.4;
+            transform: translateY(4px);
+            box-shadow: 0 4px 0 #0f2638;
+            pointer-events: none;
+        }
+        .warning {
+            color: #ffb56b;
+            font-size: 0.9rem;
+            text-align: center;
+            background: #1d3146;
+            border-radius: 2rem;
+            padding: 0.3rem;
+        }
+        .cost-badge {
+            background: #d4a259;
+            color: #1b2a3b;
+            padding: 0.1rem 0.7rem;
+            border-radius: 1rem;
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+        .footer {
+            text-align: center;
+            color: #6a7f9b;
+            font-size: 0.85rem;
+            margin-top: 0.5rem;
+        }
+    </style>
+</head>
+<body>
+<div class="game-wrapper">
+    <div class="game-container">
+        <!-- Игровое поле -->
+        <div class="canvas-area">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+        </div>
+
+        <!-- Панель информации и управления -->
+        <div class="info-panel">
+            <div class="stats">
+                <div class="stat-item">
+                    <span>❤️ Жизни</span>
+                    <span class="stat-value" id="livesDisplay">10</span>
+                </div>
+                <div class="stat-item">
+                    <span>🪙 Монеты</span>
+                    <span class="stat-value" id="moneyDisplay">200</span>
+                </div>
+                <div class="stat-item">
+                    <span>🌊 Волна</span>
+                    <span class="stat-value" id="waveDisplay">0 / 5</span>
+                </div>
+                <div class="stat-item progress">
+                    <span>⚔️ Врагов</span>
+                    <span class="stat-value" id="enemiesLeft">0</span>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <button class="td-btn" id="nextWaveBtn">⚡ СТАРТ ВОЛНЫ</button>
+                <button class="td-btn" id="restartBtn">🔄 РЕСТАРТ</button>
+            </div>
+
+            <div class="warning" id="buildHint">
+                🏗️ Клик по клетке рядом с путём<br> <span class="cost-badge">−100💰</span> построить башню
+            </div>
+            <div id="gameMessage" style="color: #ffcc88; font-weight: bold; text-align: center; min-height: 1.5rem;"></div>
+            <div class="footer">
+                ⚡ башня стреляет раз в 0.5с<br> 💥 урон 20 · радиус 90px
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    // ---------- НАСТРОЙКИ И КОНСТАНТЫ ----------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // размеры поля в клетках
+    const COLS = 15;
+    const ROWS = 15;
+    const CELL_SIZE = 40;            // 15*40 = 600px
+
+    // путь (фиксированный)
+    function buildPath() {
+        let path = [];
+        // 1: от (0,0) до (7,0) включительно
+        for (let x = 0; x <= 7; x++) path.push({x, y: 0});
+        // 2: от (7,1) до (7,7)
+        for (let y = 1; y <= 7; y++) path.push({x: 7, y});
+        // 3: от (8,7) до (14,7)
+        for (let x = 8; x <= 14; x++) path.push({x, y: 7});
+        // 4: от (14,8) до (14,14)
+        for (let y = 8; y <= 14; y++) path.push({x: 14, y});
+        return path;
+    }
+    const PATH_CELLS_ARRAY = buildPath();               // массив точек пути
+    const PATH_CELLS_SET = new Set(PATH_CELLS_ARRAY.map(p => `${p.x},${p.y}`)); // быстрая проверка
+
+    // стартовые параметры игры
+    const START_LIVES = 10;
+    const START_MONEY = 200;
+    const TOWER_COST = 100;
+    const KILL_REWARD = 50;
+    const WIN_WAVES = 5;           // победа после 5 волн
+
+    // характеристики башни
+    const TOWER_RANGE = 90;          // пикселей
+    const TOWER_COOLDOWN = 500;      // мс
+    const TOWER_DAMAGE = 20;
+    const PROJECTILE_SPEED = 0.12;   // пикселя / мс
+
+    // враг
+    const ENEMY_SPEED = 0.045;        // пикселя / мс ( ~ 40 пикс за 0.9 с )
+    const ENEMY_BASE_HEALTH = 30;
+
+    // ---------- ГЛОБАЛЬНОЕ СОСТОЯНИЕ ----------
+    let lives = START_LIVES;
+    let money = START_MONEY;
+    let currentWave = 0;               // 0 - ещё не стартовала ни одна волна
+    let waveActive = false;            // идут ли враги сейчас
+    let enemies = [];
+    let towers = [];
+    let projectiles = [];
+    let gameOver = false;              // false / 'win' / 'lose'
+    let animationFrame;
+    let lastTimestamp = 0;
+
+    // волны: количество врагов и доп. здоровье (для простоты просто увеличиваем число)
+    const waveConfigs = [
+        { count: 3, healthMultiplier: 1.0 },  // волна 1
+        { count: 5, healthMultiplier: 1.2 },  // волна 2
+        { count: 7, healthMultiplier: 1.5 },  // волна 3
+        { count: 9, healthMultiplier: 1.8 },  // волна 4
+        { count: 12, healthMultiplier: 2.2 }, // волна 5
+    ];
+
+    // DOM элементы
+    const livesSpan = document.getElementById('livesDisplay');
+    const moneySpan = document.getElementById('moneyDisplay');
+    const waveSpan = document.getElementById('waveDisplay');
+    const enemiesLeftSpan = document.getElementById('enemiesLeft');
+    const gameMessageDiv = document.getElementById('gameMessage');
+    const nextWaveBtn = document.getElementById('nextWaveBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // ---------- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ----------
+    function cellToPixel(col, row, center = true) {
+        if (center) {
+            return { x: col * CELL_SIZE + CELL_SIZE/2, y: row * CELL_SIZE + CELL_SIZE/2 };
+        }
+        return { x: col * CELL_SIZE, y: row * CELL_SIZE };
+    }
+
+    function pixelToCell(px, py) {
+        const col = Math.floor(px / CELL_SIZE);
+        const row = Math.floor(py / CELL_SIZE);
+        return { col, row };
+    }
+
+    // проверка, свободна ли клетка для постройки (не путь и нет башни)
+    function isCellBuildable(col, row) {
+        if (PATH_CELLS_SET.has(`${col},${row}`)) return false;
+        return !towers.some(t => t.col === col && t.row === row);
+    }
+
+    // обновить интерфейс
+    function updateUI() {
+        livesSpan.textContent = lives;
+        moneySpan.textContent = money;
+        waveSpan.textContent = `${currentWave} / ${WIN_WAVES}`;
+        enemiesLeftSpan.textContent = enemies.length;
+
+        if (gameOver === 'win') {
+            gameMessageDiv.innerHTML = '🎉 ПОБЕДА! 🎉';
+            nextWaveBtn.disabled = true;
+        } else if (gameOver === 'lose') {
+            gameMessageDiv.innerHTML = '💔 ЗАМОК ПАЛ... 💔';
+            nextWaveBtn.disabled = true;
+        } else {
+            gameMessageDiv.innerHTML = waveActive ? '⚔️ Вражины атакуют' : '🌀 Волна готова';
+            nextWaveBtn.disabled = waveActive || currentWave >= WIN_WAVES;
+        }
+    }
+
+    // ---------- ПОРОЖДЕНИЕ ВОЛНЫ ----------
+    function spawnWave() {
+        if (gameOver) return;
+        if (currentWave >= WIN_WAVES) {
+            gameOver = 'win';
+            updateUI();
+            return;
+        }
+        if (waveActive && enemies.length > 0) return; // если ещё есть враги — не начинаем новую
+
+        const cfg = waveConfigs[currentWave]; // currentWave 0..4
+        const healthBase = ENEMY_BASE_HEALTH * cfg.healthMultiplier;
+        const startCell = PATH_CELLS_ARRAY[0];
+        const startPos = cellToPixel(startCell.x, startCell.y);
+
+        for (let i = 0; i < cfg.count; i++) {
+            // небольшой разброс по времени (смещаем немного появление, но для простоты создаём всех сразу)
+            enemies.push({
+                pathIndex: 0,                   // текущий индекс в PATH_CELLS_ARRAY (к которому движемся)
+                pos: { ...startPos },            // позиция в пикселях (копия)
+                targetIndex: 1,                  // следующий индекс пути
+                health: Math.round(healthBase),
+                maxHealth: Math.round(healthBase),
+                speed: ENEMY_SPEED,
+                // жив
+            });
+        }
+
+        waveActive = true;
+        currentWave++;
+        updateUI();
+    }
+
+    // ---------- ПЕРЕЗАПУСК ИГРЫ ----------
+    function restartGame() {
+        gameOver = false;
+        lives = START_LIVES;
+        money = START_MONEY;
+        currentWave = 0;
+        waveActive = false;
+        enemies = [];
+        towers = [];
+        projectiles = [];
+        updateUI();
+    }
+
+    // ---------- ПОСТРОЙКА БАШНИ ----------
+    function tryBuildTower(col, row) {
+        if (gameOver) return false;
+        if (!isCellBuildable(col, row)) return false;
+        if (money < TOWER_COST) return false;
+
+        towers.push({
+            col, row,
+            lastShot: 0,                // будет обновляться во времени
+            damage: TOWER_DAMAGE,
+            range: TOWER_RANGE,
+            cooldown: TOWER_COOLDOWN,
+        });
+        money -= TOWER_COST;
+        updateUI();
+        return true;
+    }
+
+    // ---------- ЛОГИКА ВРАГОВ (с дельтой времени) ----------
+    function updateEnemies(deltaMs) {
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            if (e.health <= 0) {
+                // смерть: награда
+                money += KILL_REWARD;
+                enemies.splice(i, 1);
+                continue;
+            }
+
+            // если дошли до конца пути — атакуют замок
+            if (e.targetIndex >= PATH_CELLS_ARRAY.length) {
+                lives -= 1;
+                enemies.splice(i, 1);
+                if (lives <= 0) {
+                    gameOver = 'lose';
+                    lives = 0;
+                }
+                continue;
+            }
+
+            const currentTargetCell = PATH_CELLS_ARRAY[e.targetIndex];
+            const targetPos = cellToPixel(currentTargetCell.x, currentTargetCell.y);
+            const dx = targetPos.x - e.pos.x;
+            const dy = targetPos.y - e.pos.y;
+            const distance = Math.hypot(dx, dy);
+
+            if (distance < 1) {
+                // достигли центра текущей целевой клетки — переходим к следующей
+                e.targetIndex++;
+                // если после увеличения оказались за пределами, в следующем цикле обработается
+                continue;
+            }
+
+            // двигаемся к цели
+            const angle = Math.atan2(dy, dx);
+            const move = Math.min(distance, e.speed * deltaMs);
+            e.pos.x += Math.cos(angle) * move;
+            e.pos.y += Math.sin(angle) * move;
+        }
+
+        // проверка поражения
+        if (lives <= 0) {
+            gameOver = 'lose';
+            lives = 0;
+        } else if (currentWave >= WIN_WAVES && enemies.length === 0 && !gameOver) {
+            gameOver = 'win';
+        }
+
+        // если врагов не осталось, волна заканчивается
+        if (enemies.length === 0 && waveActive) {
+            waveActive = false;
+        }
+    }
+
+    // ---------- СТРЕЛЬБА БАШЕН (снаряды) ----------
+    function updateTowersAndProjectiles(now, deltaMs) {
+        // башни стреляют
+        for (let t of towers) {
+            if (now - t.lastShot < t.cooldown) continue;
+
+            // ищем ближайшего врага в радиусе
+            const towerCenter = cellToPixel(t.col, t.row);
+            let closestEnemy = null;
+            let minDist = Infinity;
+
+            for (let e of enemies) {
+                const dx = e.pos.x - towerCenter.x;
+                const dy = e.pos.y - towerCenter.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist <= t.range && dist < minDist) {
+                    minDist = dist;
+                    closestEnemy = e;
+                }
+            }
+
+            if (closestEnemy) {
+                t.lastShot = now;
+                // создаём снаряд
+                projectiles.push({
+                    x: towerCenter.x,
+                    y: towerCenter.y,
+                    target: closestEnemy,
+                    damage: t.damage,
+                    speed: PROJECTILE_SPEED,
+                    active: true,
+                });
+            }
+        }
+
+        // движение снарядов
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            const p = projectiles[i];
+            if (!p.target || p.target.health <= 0) {
+                projectiles.splice(i, 1);
+                continue;
+            }
+
+            const dx = p.target.pos.x - p.x;
+            const dy = p.target.pos.y - p.y;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist < 5) { // попадание
+                p.target.health -= p.damage;
+                projectiles.splice(i, 1);
+                continue;
+            }
+
+            // летим к цели
+            const angle = Math.atan2(dy, dx);
+            const move = Math.min(dist, p.speed * deltaMs);
+            p.x += Math.cos(angle) * move;
+            p.y += Math.sin(angle) * move;
+        }
+    }
+
+    // ---------- ОТРИСОВКА ----------
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // сетка
+        ctx.strokeStyle = '#3f556b';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= COLS; i++) {
+            ctx.beginPath();
+            ctx.strokeStyle = '#33495f';
+            ctx.lineWidth = 0.5;
+            ctx.moveTo(i * CELL_SIZE, 0);
+            ctx.lineTo(i * CELL_SIZE, canvas.height);
+            ctx.stroke();
+        }
+        for (let i = 0; i <= ROWS; i++) {
+            ctx.beginPath();
+            ctx.strokeStyle = '#33495f';
+            ctx.moveTo(0, i * CELL_SIZE);
+            ctx.lineTo(canvas.width, i * CELL_SIZE);
+            ctx.stroke();
+        }
+
+        // путь (дорожка)
+        ctx.fillStyle = '#5c4e3d';
+        for (let p of PATH_CELLS_ARRAY) {
+            ctx.fillRect(p.x * CELL_SIZE + 2, p.y * CELL_SIZE + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+        }
+        // границы пути
+        ctx.strokeStyle = '#ad8b67';
+        ctx.lineWidth = 2;
+        for (let p of PATH_CELLS_ARRAY) {
+            ctx.strokeRect(p.x * CELL_SIZE + 2, p.y * CELL_SIZE + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+        }
+
+        // башни
+        for (let t of towers) {
+            const { x, y } = cellToPixel(t.col, t.row);
+            ctx.fillStyle = '#4c9ad9';
+            ctx.shadowColor = '#b0e0ff';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(x, y, 15, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#1e3450';
+            ctx.shadowBlur = 6;
+            ctx.font = 'bold 14px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⚔️', x, y-1);
+            // радиус обводкой
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = '#f0d89f';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y, TOWER_RANGE, 0, 2*Math.PI);
+            ctx.strokeStyle = '#b3cfe3';
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // враги
+        for (let e of enemies) {
+            const healthPercent = e.health / e.maxHealth;
+            ctx.fillStyle = '#d64545';
+            ctx.shadowColor = '#fa8072';
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.arc(e.pos.x, e.pos.y, 14, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#2d1f1f';
+            ctx.shadowBlur = 4;
+            ctx.font = 'bold 13px monospace';
+            ctx.fillText('👿', e.pos.x-1, e.pos.y-2);
+            // полоска здоровья
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#111111';
+            ctx.fillRect(e.pos.x-18, e.pos.y-24, 36, 6);
+            ctx.fillStyle = '#1f8a1f';
+            ctx.fillRect(e.pos.x-18, e.pos.y-24, 36 * healthPercent, 6);
+        }
+
+        // снаряды
+        ctx.fillStyle = '#ffe484';
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = '#ffbb33';
+        for (let p of projectiles) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5, 0, 2*Math.PI);
+            ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+        ctx.shadowColor = 'transparent';
+    }
+
+    // ---------- ГЛАВНЫЙ ЦИКЛ ----------
+    function gameLoop(now) {
+        if (!lastTimestamp) {
+            lastTimestamp = now;
+            animationFrame = requestAnimationFrame(gameLoop);
+            return;
+        }
+
+        const deltaMs = Math.min(100, now - lastTimestamp); // ограничим скачки
+        lastTimestamp = now;
+
+        if (!gameOver) {
+            updateEnemies(deltaMs);
+            updateTowersAndProjectiles(now, deltaMs);
+            updateUI();
+        }
+
+        draw();
+        animationFrame = requestAnimationFrame(gameLoop);
+    }
+
+    // ---------- ОБРАБОТЧИК КЛИКА ПО CANVAS (СТРОИТЕЛЬСТВО) ----------
+    canvas.addEventListener('click', (e) => {
+        if (gameOver) return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+
+        const mouseX = (e.clientX - rect.left) * scaleX;
+        const mouseY = (e.clientY - rect.top) * scaleY;
+        const { col, row } = pixelToCell(mouseX, mouseY);
+        if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
+            tryBuildTower(col, row);
+        }
+    });
+
+    // кнопки
+    nextWaveBtn.addEventListener('click', () => {
+        if (gameOver) return;
+        if (currentWave < WIN_WAVES && !waveActive) {
+            spawnWave();
+        }
+    });
+
+    restartBtn.addEventListener('click', () => {
+        restartGame();
+    });
+
+    // старт анимации и начальное состояние
+    restartGame(); // установит значения
+    animationFrame = requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>
